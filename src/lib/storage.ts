@@ -12,6 +12,7 @@ interface StoredConfig {
   endpoint: string
   model: string
   rememberKey: boolean
+  useProxy: boolean
 }
 
 interface StoredUi {
@@ -55,6 +56,7 @@ export const EMPTY_CONFIG: ApiConfig = {
   apiKey: '',
   model: '',
   rememberKey: false,
+  useProxy: false,
 }
 
 export const IDLE_CONNECTION: ConnectionState = {
@@ -77,6 +79,7 @@ export function loadApiConfig(): ApiConfig {
     endpoint: typeof stored.endpoint === 'string' ? stored.endpoint : '',
     model: typeof stored.model === 'string' ? stored.model : '',
     rememberKey,
+    useProxy: stored.useProxy === true,
     apiKey,
   }
 }
@@ -86,6 +89,7 @@ export function saveApiConfig(config: ApiConfig): void {
     endpoint: config.endpoint,
     model: config.model,
     rememberKey: config.rememberKey,
+    useProxy: config.useProxy,
   }
   writeJson(localStorage, CONFIG_KEY, stored)
 

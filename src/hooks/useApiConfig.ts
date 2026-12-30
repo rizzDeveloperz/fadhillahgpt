@@ -19,7 +19,7 @@ export function useApiConfig() {
     const controller = new AbortController()
     autoTestRef.current = controller
 
-    fetchModels(config.endpoint, config.apiKey, controller.signal)
+    fetchModels(config.endpoint, config.apiKey, controller.signal, config.useProxy)
       .then((result) => {
         if (controller.signal.aborted) return
         saveModelCache(result.baseUrl, result.models)

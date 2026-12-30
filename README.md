@@ -2,7 +2,7 @@
 
 Antarmuka chat AI yang berjalan sepenuhnya di browser. Anda membawa endpoint dan API key sendiri (penyedia apa pun yang kompatibel dengan format OpenAI), dan aplikasi ini menangani percakapan, streaming, riwayat, serta pengaturan model tanpa server perantara.
 
-Tidak ada akun, tidak ada backend, tidak ada `.env`.
+Tidak ada akun, tidak ada backend, tidak ada `.env`. Untuk penyedia yang tidak mengirim header CORS, tersedia proxy serverless opsional (`api/proxy.ts`).
 
 ## Fitur
 
@@ -43,9 +43,16 @@ Buka alamat yang ditampilkan Vite, klik **Atur endpoint & API key**, lalu isi:
 
 > Jika aplikasi dibuka dari host yang tidak dipercaya (mis. komputer bersama), biarkan opsi "Simpan API key di perangkat ini" tidak tercentang.
 
-## Catatan CORS
+## Catatan CORS dan mode proxy
 
-Karena permintaan dikirim langsung dari browser, penyedia API harus mengizinkan permintaan lintas-origin (CORS) dari alamat tempat aplikasi dibuka. Sebagian besar penyedia populer (OpenAI, DeepSeek, OpenRouter, Groq, dsb.) sudah mengizinkannya. Jika muncul pesan error jaringan, periksa apakah penyedia Anda membutuhkan proxy atau mengizinkan origin tersebut.
+Karena permintaan dikirim langsung dari browser, penyedia API harus mengizinkan permintaan lintas-origin (CORS) dari alamat tempat aplikasi dibuka. Sebagian besar penyedia populer (OpenAI, DeepSeek, OpenRouter, Groq, dsb.) sudah mengizinkannya.
+
+Bila penyedia tidak mengirim header CORS (misalnya `xrouter.rfnintern.biz.id`), centang **"Gunakan proxy untuk endpoint tanpa CORS"** di dialog pengaturan. Permintaan lalu dikirim ke fungsi serverless `api/proxy` di situs ini, yang meneruskannya ke endpoint tujuan dan mengalirkan balasan (termasuk SSE) kembali ke browser.
+
+- Host yang diizinkan ditetapkan di `api/proxy.ts` (`ALLOWED_HOSTS`, saat ini hanya `xrouter.rfnintern.biz.id`). Host lain ditolak dengan HTTP 400, sehingga fungsi ini bukan proxy terbuka.
+- Hanya `GET` dan `POST` ke `https`, body dibatasi 2 MB, redirect tidak diikuti.
+- **Konsekuensi privasi:** saat mode proxy aktif, API key melewati server Vercel terlebih dahulu. Fungsi proxy tidak menyimpan, tidak mencatat, dan tidak meneruskan header lain selain `Authorization`, `Content-Type`, dan `Accept`. Nonaktif secara default.
+- Di server pengembangan lokal (`npm run dev` / `npm run preview`), plugin Vite memasang handler yang sama sehingga mode proxy bisa diuji tanpa deploy; hanya di sana loopback `http://127.0.0.1` diizinkan.
 
 ## Scripts
 
@@ -69,6 +76,8 @@ npm run test:e2e
 ## Struktur
 
 ```
+api/
+  proxy.ts      Fungsi serverless opsional untuk endpoint tanpa CORS (allowlist host)
 src/
   lib/          api.ts (fetch, SSE, error), storage.ts, utils.ts
   hooks/        useApiConfig, useChat, useModalDialog, useMediaQuery

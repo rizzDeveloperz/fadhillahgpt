@@ -25,6 +25,8 @@ export interface ApiConfig {
   apiKey: string
   model: string
   rememberKey: boolean
+  /** Meneruskan permintaan lewat /api/proxy untuk endpoint yang tidak mengirim header CORS. */
+  useProxy: boolean
 }
 
 export type ConnectionStatus = 'idle' | 'testing' | 'connected' | 'unsupported' | 'error'

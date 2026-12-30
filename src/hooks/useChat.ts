@@ -100,6 +100,7 @@ export function useChat() {
           model: config.model,
           messages: history,
           signal: controller.signal,
+          useProxy: config.useProxy,
           onDelta: (chunk) => {
             updateMessage(conversationId, assistantId, (message) => ({
               ...message,

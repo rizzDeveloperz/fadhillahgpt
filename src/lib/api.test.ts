@@ -5,6 +5,7 @@ import {
   describeError,
   fetchModels,
   normalizeEndpoint,
+  proxyUrl,
   streamChatCompletion,
 } from './api'
 
@@ -231,6 +232,67 @@ describe('streamChatCompletion', () => {
 
     expect(error).toBeInstanceOf(ApiError)
     expect((error as ApiError).kind).toBe('empty')
+  })
+})
+
+describe('mode proxy', () => {
+  it('membentuk URL /api/proxy dengan target ter-encode', () => {
+    expect(proxyUrl('https://xrouter.rfnintern.biz.id/v1/models')).toBe(
+      `/api/proxy?url=${encodeURIComponent('https://xrouter.rfnintern.biz.id/v1/models')}`,
+    )
+  })
+
+  it('fetchModels memanggil proxy dan tetap mengirim Authorization', async () => {
+    const fetchMock = vi.fn(async () => jsonResponse({ data: [{ id: 'mock-chat' }] }))
+    vi.stubGlobal('fetch', fetchMock)
+
+    const result = await fetchModels('https://xrouter.rfnintern.biz.id/v1', 'sk-test', undefined, true)
+
+    expect(result.models).toEqual(['mock-chat'])
+    const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit]
+    expect(url).toBe(`/api/proxy?url=${encodeURIComponent('https://xrouter.rfnintern.biz.id/v1/models')}`)
+    expect(init.headers).toMatchObject({ Authorization: 'Bearer sk-test' })
+  })
+
+  it('streamChatCompletion memanggil proxy untuk endpoint chat', async () => {
+    const fetchMock = vi.fn(async () => sseResponse([delta('halo'), 'data: [DONE]\n\n']))
+    vi.stubGlobal('fetch', fetchMock)
+
+    const pieces: string[] = []
+    const result = await streamChatCompletion({
+      endpoint: 'https://xrouter.rfnintern.biz.id/v1',
+      apiKey: 'sk-test',
+      model: 'mock-chat',
+      messages: [{ role: 'user', content: 'Halo' }],
+      useProxy: true,
+      onDelta: (chunk) => pieces.push(chunk),
+    })
+
+    expect(result).toBe('halo')
+    expect(pieces).toEqual(['halo'])
+    const [url] = fetchMock.mock.calls[0] as unknown as [string, RequestInit]
+    expect(url).toBe(
+      `/api/proxy?url=${encodeURIComponent('https://xrouter.rfnintern.biz.id/v1/chat/completions')}`,
+    )
+  })
+
+  it('error 400 dari proxy (host ditolak) tidak membocorkan API key', async () => {
+    const key = 'sk-rahasia-proxy'
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () =>
+        jsonResponse({ error: { message: 'Proxy hanya meneruskan ke host yang diizinkan.' } }, 400),
+      ),
+    )
+
+    const error = await fetchModels('https://xrouter.rfnintern.biz.id/v1', key, undefined, true).catch(
+      (caught: unknown) => caught,
+    )
+
+    expect(error).toBeInstanceOf(ApiError)
+    expect((error as ApiError).kind).toBe('bad-response')
+    expect((error as ApiError).message).toContain('host yang diizinkan')
+    expect((error as ApiError).message).not.toContain(key)
   })
 })
 

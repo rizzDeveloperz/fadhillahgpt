@@ -107,7 +107,7 @@ export function SettingsDialog({ config, connection, onClose, onSave }: Settings
     setTestState({ status: 'testing', message: 'Menghubungkan ke endpoint dan memuat daftar model…' })
 
     try {
-      const result = await fetchModels(base, key, controller.signal)
+      const result = await fetchModels(base, key, controller.signal, draft.useProxy)
       if (controller.signal.aborted) return
 
       const currentModel = draft.model.trim()
@@ -170,7 +170,7 @@ export function SettingsDialog({ config, connection, onClose, onSave }: Settings
     setErrors(nextErrors)
     if (Object.keys(nextErrors).length > 0) return
 
-    onSave({ endpoint, apiKey, model, rememberKey: draft.rememberKey }, testState)
+    onSave({ endpoint, apiKey, model, rememberKey: draft.rememberKey, useProxy: draft.useProxy }, testState)
   }
 
   const handleBackdropClick = (event: MouseEvent<HTMLDialogElement>) => {
@@ -275,7 +275,9 @@ export function SettingsDialog({ config, connection, onClose, onSave }: Settings
               </p>
             ) : (
               <p id="api-key-hint" className="field-hint">
-                Dikirim hanya ke endpoint di atas. Tidak pernah melewati server perantara.
+                {draft.useProxy
+                  ? 'Diteruskan lewat fungsi /api/proxy di situs ini ke endpoint di atas. Kunci tidak disimpan di server.'
+                  : 'Dikirim hanya ke endpoint di atas. Tidak pernah melewati server perantara.'}
               </p>
             )}
           </div>
@@ -382,6 +384,27 @@ export function SettingsDialog({ config, connection, onClose, onSave }: Settings
             <input
               type="checkbox"
               className="checkbox"
+              checked={draft.useProxy}
+              onChange={(event) => {
+                const checked = event.target.checked
+                setDraft((previous) => ({ ...previous, useProxy: checked }))
+                invalidateTest()
+              }}
+            />
+            <span className="checkbox-copy">
+              <span className="checkbox-title">Gunakan proxy untuk endpoint tanpa CORS</span>
+              <span className="checkbox-hint">
+                Untuk penyedia yang tidak mengirim header CORS. Permintaan dan API key diteruskan oleh
+                fungsi serverless /api/proxy di situs ini ke host yang diizinkan
+                (xrouter.rfnintern.biz.id); tidak ada yang disimpan atau dicatat.
+              </span>
+            </span>
+          </label>
+
+          <label className="checkbox-row">
+            <input
+              type="checkbox"
+              className="checkbox"
               checked={draft.rememberKey}
               onChange={(event) => setDraft((previous) => ({ ...previous, rememberKey: event.target.checked }))}
             />
@@ -398,7 +421,9 @@ export function SettingsDialog({ config, connection, onClose, onSave }: Settings
         <footer className="settings-foot">
           <p className="settings-privacy">
             <LockKeyhole size={13} aria-hidden="true" />
-            API key tidak pernah dikirim ke server lain.
+            {draft.useProxy
+              ? 'API key diteruskan lewat proxy situs ini ke endpoint tujuan.'
+              : 'API key tidak pernah dikirim ke server lain.'}
           </p>
           <div className="settings-actions">
             <button type="button" className="btn btn--ghost" onClick={onClose}>

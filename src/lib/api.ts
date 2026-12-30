@@ -70,6 +70,14 @@ export function buildChatUrl(endpoint: string): string {
   return appendPath(normalizeEndpoint(endpoint), '/chat/completions')
 }
 
+/**
+ * Alamat fungsi serverless yang meneruskan permintaan ke endpoint yang tidak mengirim header CORS.
+ * Hanya host yang terdaftar di api/proxy.ts yang diterima.
+ */
+export function proxyUrl(target: string): string {
+  return `/api/proxy?url=${encodeURIComponent(target)}`
+}
+
 function modelCandidates(base: string): string[] {
   const candidates = [base]
   const url = new URL(base)
@@ -125,11 +133,13 @@ function httpError(response: Response, bodyText: string, apiKey: string, scope: 
   return new ApiError('bad-response', withDetail(`Permintaan ditolak penyedia API (HTTP ${status}).`), status)
 }
 
-function networkError(apiKey: string): ApiError {
+function networkError(apiKey: string, useProxy = false): ApiError {
   void apiKey
   return new ApiError(
     'network',
-    'Tidak dapat menjangkau endpoint. Periksa URL, koneksi internet, dan izin CORS penyedia API.',
+    useProxy
+      ? 'Tidak dapat menjangkau server proxy. Periksa koneksi internet lalu coba lagi.'
+      : 'Tidak dapat menjangkau endpoint. Periksa URL, koneksi internet, dan izin CORS penyedia API. Bila penyedia tidak mengirim header CORS, aktifkan opsi proxy di pengaturan.',
   )
 }
 
@@ -138,6 +148,7 @@ async function fetchWithTimeout(
   init: RequestInit,
   apiKey: string,
   signal?: AbortSignal,
+  useProxy = false,
 ): Promise<Response> {
   const controller = new AbortController()
   let timedOut = false
@@ -158,7 +169,7 @@ async function fetchWithTimeout(
     }
     if (error instanceof ApiError) throw error
     void apiKey
-    throw networkError(apiKey)
+    throw networkError(apiKey, useProxy)
   } finally {
     clearTimeout(timer)
     signal?.removeEventListener('abort', onAbort)
@@ -197,6 +208,7 @@ export async function fetchModels(
   endpoint: string,
   apiKey: string,
   signal?: AbortSignal,
+  useProxy = false,
 ): Promise<ModelDetectionResult> {
   const base = normalizeEndpoint(endpoint)
   const key = apiKey.trim()
@@ -207,8 +219,9 @@ export async function fetchModels(
 
   for (const candidate of candidates) {
     try {
+      const target = appendPath(candidate, '/models')
       const response = await fetchWithTimeout(
-        appendPath(candidate, '/models'),
+        useProxy ? proxyUrl(target) : target,
         {
           method: 'GET',
           headers: {
@@ -218,6 +231,7 @@ export async function fetchModels(
         },
         key,
         signal,
+        useProxy,
       )
 
       if (!response.ok) {
@@ -249,7 +263,7 @@ export async function fetchModels(
         }
         throw error
       }
-      throw networkError(key)
+      throw networkError(key, useProxy)
     }
   }
 
@@ -429,6 +443,7 @@ export interface ChatCompletionOptions {
   model: string
   messages: ApiMessage[]
   signal?: AbortSignal
+  useProxy?: boolean
   onDelta: (chunk: string) => void
 }
 
@@ -437,12 +452,13 @@ export interface ChatCompletionOptions {
  * Bila penyedia membalas JSON biasa, isi jawaban tetap dikembalikan sebagai satu potongan.
  */
 export async function streamChatCompletion(options: ChatCompletionOptions): Promise<string> {
-  const { endpoint, apiKey, model, messages, signal, onDelta } = options
+  const { endpoint, apiKey, model, messages, signal, useProxy = false, onDelta } = options
   const key = apiKey.trim()
+  const target = buildChatUrl(endpoint)
 
   let response: Response
   try {
-    response = await fetch(buildChatUrl(endpoint), {
+    response = await fetch(useProxy ? proxyUrl(target) : target, {
       method: 'POST',
       headers: {
         Authorization: `Bearer ${key}`,
@@ -459,7 +475,7 @@ export async function streamChatCompletion(options: ChatCompletionOptions): Prom
   } catch (error) {
     if (signal?.aborted) throw error
     void error
-    throw networkError(key)
+    throw networkError(key, useProxy)
   }
 
   if (!response.ok) {

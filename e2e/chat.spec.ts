@@ -395,6 +395,53 @@ test('keyboard: skip link, fokus terlihat, dan kartu contoh dapat diaktifkan den
   await expect(page.getByLabel('Tulis pesan')).toHaveValue(/rapikan paragraf/)
 })
 
+test('mode proxy: uji koneksi, streaming, dan persistensi pengaturan lewat /api/proxy', async ({ page }) => {
+  const proxied: string[] = []
+  page.on('request', (request) => {
+    if (request.url().includes('/api/proxy')) proxied.push(request.url())
+  })
+
+  await page.goto('/')
+  await page.getByRole('button', { name: /Atur endpoint & API key/i }).click()
+  const dialog = page.getByRole('dialog', { name: 'Pengaturan API' })
+  await fillGoodCredentials(dialog)
+  await dialog.getByLabel('API Key', { exact: true }).fill('sk-proxy-test')
+  await dialog.getByRole('checkbox', { name: /Gunakan proxy untuk endpoint tanpa CORS/ }).check()
+  await expect(dialog.getByText(/Diteruskan lewat fungsi \/api\/proxy/)).toBeVisible()
+  await expect(dialog.getByText('API key diteruskan lewat proxy situs ini ke endpoint tujuan.')).toBeVisible()
+
+  await dialog.getByRole('button', { name: /Uji koneksi & muat model/ }).click()
+  await expect(dialog.getByText('Terhubung. 3 model tersedia.')).toBeVisible()
+  await dialog.getByLabel('Model', { exact: true }).selectOption('mock-fast')
+  await dialog.getByRole('button', { name: /Simpan & gunakan/ }).click()
+  await expect(dialog).not.toBeVisible()
+
+  const input = page.getByLabel('Tulis pesan')
+  await input.fill('Halo lewat proxy')
+  await input.press('Enter')
+  await expect(page.locator('.message--assistant')).toContainText('Jawaban ke-', { timeout: 15_000 })
+  await expect(page.getByRole('button', { name: 'Buat ulang jawaban' })).toBeVisible()
+
+  // Endpoint asli tidak pernah dipanggil langsung dari halaman; semua lewat /api/proxy.
+  expect(proxied.some((url) => decodeURIComponent(url).includes(`${apiBase}/v1/models`))).toBe(true)
+  expect(proxied.some((url) => decodeURIComponent(url).includes(`${apiBase}/v1/chat/completions`))).toBe(true)
+  expect(requestLog.at(-1)).toMatchObject({ path: '/v1/chat/completions', model: 'mock-fast' })
+
+  // Setelah reload, opsi proxy tetap aktif dan verifikasi otomatis juga melewati proxy.
+  proxied.length = 0
+  await page.reload()
+  await expect(page.getByRole('button', { name: /Model aktif mock-fast/ })).toBeVisible()
+  await expect(page.locator('.sidebar-settings')).toContainText('Terhubung')
+  expect(proxied.some((url) => url.includes('/api/proxy'))).toBe(true)
+
+  await page.getByRole('button', { name: /Model aktif mock-fast/ }).click()
+  await expect(
+    page.getByRole('dialog', { name: 'Pengaturan API' }).getByRole('checkbox', {
+      name: /Gunakan proxy untuk endpoint tanpa CORS/,
+    }),
+  ).toBeChecked()
+})
+
 test.describe('tampilan mobile', () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true })
 

@@ -21,6 +21,7 @@ describe('konfigurasi API', () => {
       apiKey: 'sk-session-only',
       model: 'gpt-4o-mini',
       rememberKey: false,
+      useProxy: false,
     })
 
     expect(sessionStorage.getItem('fadhillahgpt.session-secret.v1')).toBe('sk-session-only')
@@ -33,6 +34,7 @@ describe('konfigurasi API', () => {
       apiKey: 'sk-session-only',
       model: 'gpt-4o-mini',
       rememberKey: false,
+      useProxy: false,
     })
 
     sessionStorage.clear()
@@ -45,9 +47,11 @@ describe('konfigurasi API', () => {
       apiKey: 'sk-remembered',
       model: 'gpt-4o-mini',
       rememberKey: true,
+      useProxy: true,
     })
 
     expect(localStorage.getItem('fadhillahgpt.secret.v1')).toBe('sk-remembered')
+    expect(loadApiConfig().useProxy).toBe(true)
     expect(loadApiConfig().apiKey).toBe('sk-remembered')
 
     saveApiConfig({
@@ -55,6 +59,7 @@ describe('konfigurasi API', () => {
       apiKey: 'sk-remembered',
       model: 'gpt-4o-mini',
       rememberKey: false,
+      useProxy: true,
     })
 
     expect(localStorage.getItem('fadhillahgpt.secret.v1')).toBeNull()
